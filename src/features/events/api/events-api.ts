@@ -1,5 +1,5 @@
 import { baseApi } from "@/store/api/baseApi";
-import { IGalleryItem } from "@/features/events/types";
+import { IGalleryItem, VibeTag } from "@/features/events/types";
 
 // ── Withdrawal types ──────────────────────────────────────────────────────────
 /**
@@ -311,16 +311,55 @@ export const eventsApi = baseApi.injectEndpoints({
       },
       invalidatesTags: (_, __, { eventId }) => [
         { type: "Gallery", id: `vibetags-${eventId}` },
+        { type: "VibeTag", id: `list-${eventId}` },
         { type: "PublishPreview", id: eventId },
       ],
     }),
+
     getEventVibeTags: builder.query<
-      any,
+      { data: VibeTag[] },
       { eventId: string; activityTiming?: string }
     >({
       query: ({ eventId }) => `/v1/vibe-tags?eventId=${eventId}`,
       providesTags: (_, __, { eventId }) => [
         { type: "Gallery", id: `vibetags-${eventId}` },
+        { type: "VibeTag", id: `list-${eventId}` },
+      ],
+    }),
+
+    /**
+     * PATCH /v1/vibe-tags/:id
+     * Update a VibeTag's name, phase, or overlay image.
+     * Only available to OWNER, SUPER_ADMIN, or CO_ORGANIZER when
+     * _count.postcards === 0 and the event is not ENDED/CANCELLED.
+     */
+    updateVibeTag: builder.mutation<
+      VibeTag,
+      {
+        vibeTagId: string;
+        eventId: string;
+        name?: string;
+        activityTiming?: string;
+        imageFile?: File | null;
+      }
+    >({
+      query: ({ vibeTagId, name, activityTiming, imageFile }) => {
+        const formData = new FormData();
+        if (name !== undefined) formData.append("name", name);
+        if (activityTiming !== undefined)
+          formData.append("activityTiming", activityTiming);
+        if (imageFile) formData.append("imageKey", imageFile);
+        return {
+          url: `/v1/vibe-tags/${vibeTagId}`,
+          method: "PATCH",
+          body: formData,
+        };
+      },
+      invalidatesTags: (_, __, { eventId, vibeTagId }) => [
+        { type: "Gallery", id: `vibetags-${eventId}` },
+        { type: "VibeTag", id: `list-${eventId}` },
+        { type: "VibeTag", id: vibeTagId },
+        { type: "Event", id: eventId },
       ],
     }),
 
@@ -419,6 +458,7 @@ export const {
   useCheckinEventMutation,
   useCreateVibeTagMutation,
   useGetEventVibeTagsQuery,
+  useUpdateVibeTagMutation,
   useGetEventAttendeesQuery,
   useGetPublishPreviewQuery,
   useAddEventTagsMutation,

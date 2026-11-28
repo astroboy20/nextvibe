@@ -32,6 +32,7 @@ export const baseApi = createApi({
     "PublishPreview",
     "Withdrawals",
     "Wishlist",
+    "VibeTag",
   ],
   keepUnusedDataFor: 300, // cache for 5 minutes — avoids re-fetching on every mount/navigation
   endpoints: () => ({}),

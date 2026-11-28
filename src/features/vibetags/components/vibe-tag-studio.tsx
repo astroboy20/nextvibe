@@ -4,7 +4,7 @@ import { apiErrorMessage } from "@/shared/lib/error-handler";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Tag, Loader2, Info, Lock } from "lucide-react";
+import { Tag, Loader2, Info, Lock, Pencil } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   Dialog,
@@ -23,6 +23,8 @@ import { useDispatch } from "react-redux";
 import { setView, setTemplate } from "@/features/vibetags/canvas-slice";
 import { toast } from "sonner";
 import { setHideHeader } from "@/store/slices/ui-slice";
+import { EditVibeTagModal } from "./edit-vibe-tag-modal";
+import type { VibeTag, GameActivityTiming } from "@/features/events/types";
 
 type ActivityTiming = "PRE_EVENT" | "DURING_EVENT" | "POST_EVENT" | "BOTH";
 
@@ -51,6 +53,7 @@ const VibeTagStudioContent = ({ eventId, name, eventPlan }: VibeTagStudioContent
   const [showPaymentDialog, setShowPaymentDialog] = useState(false);
   const [couponCode, setCouponCode] = useState("");
   const [pendingUnlockVibeTagId, setPendingUnlockVibeTagId] = useState<string | null>(null);
+  const [editTag, setEditTag] = useState<VibeTag | null>(null);
 
   const handleOpenCreate = () => {
     const eventStatus = eventDetails?.data?.status;
@@ -101,8 +104,8 @@ const VibeTagStudioContent = ({ eventId, name, eventPlan }: VibeTagStudioContent
   const [initiateVibeTagAddon, { isLoading: isInitiatingPayment }] =
     useInitiateVibeTagAddonPaymentMutation();
 
-  const allVibeTags: any[] = (data?.data ?? []).filter(
-    (t: any) => t.eventId === eventId
+  const allVibeTags: VibeTag[] = (data?.data ?? []).filter(
+    (t: VibeTag) => t.eventId === eventId
   );
 
   const hasPreEvent = allVibeTags.some((t) => t.activityTiming === "PRE_EVENT");
@@ -115,8 +118,26 @@ const VibeTagStudioContent = ({ eventId, name, eventPlan }: VibeTagStudioContent
   const isBothDisabled = hasPreEvent && hasDuringEvent;
 
   // Find the tag that matches the currently active timing exactly
-  const existingTag =
-    allVibeTags.find((t: any) => t.activityTiming === activeTiming) ?? null;
+  const existingTag: VibeTag | null =
+    allVibeTags.find((t) => t.activityTiming === activeTiming) ?? null;
+
+  // Editability per spec:
+  //   - not a platform default tag
+  //   - event not ENDED or CANCELLED
+  //   - no postcards shared with this tag yet
+  const eventStatus = eventDetails?.data?.status;
+  const isEventClosed =
+    eventStatus === "ENDED" || eventStatus === "CANCELLED";
+
+  const canEditTag = (tag: VibeTag): boolean =>
+    !tag.isPlatformDefault &&
+    !isEventClosed &&
+    (tag._count?.postcards ?? 0) === 0;
+
+  // Timings that already have a VibeTag (used to prevent duplicate-phase edits)
+  const occupiedTimings = allVibeTags.map(
+    (t) => t.activityTiming
+  ) as GameActivityTiming[];
 
   const handleCreated = (meta?: { paymentRequired: boolean; vibeTagId?: string }) => {
     setOpen(false);
@@ -229,14 +250,18 @@ const VibeTagStudioContent = ({ eventId, name, eventPlan }: VibeTagStudioContent
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={existingTag.imageUrl}
-                alt={existingTag.name}
+                alt={existingTag.name ?? "VibeTag"}
                 className="h-full w-full object-contain"
               />
             </div>
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h4 className="font-medium text-sm truncate">
-                  {existingTag.name}
+                  {existingTag.name ?? (
+                    <span className="text-muted-foreground italic">
+                      Unnamed
+                    </span>
+                  )}
                 </h4>
                 <Badge
                   variant="outline"
@@ -245,10 +270,45 @@ const VibeTagStudioContent = ({ eventId, name, eventPlan }: VibeTagStudioContent
                   {TIMING_TABS.find((t) => t.value === activeTiming)?.label}
                 </Badge>
               </div>
-              <p className="text-xs text-muted-foreground mt-1">
-                Applied to postcards for this phase
-              </p>
+
+              {canEditTag(existingTag) ? (
+                <p className="text-xs text-muted-foreground mt-1">
+                  Applied to postcards for this phase
+                </p>
+              ) : (
+                <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
+                  <Lock className="h-3 w-3 shrink-0" />
+                  {isEventClosed
+                    ? "Event is closed"
+                    : existingTag.isPlatformDefault
+                    ? "Platform default — cannot edit"
+                    : `Locked — ${existingTag._count?.postcards ?? 0} postcard${(existingTag._count?.postcards ?? 0) === 1 ? "" : "s"} shared`}
+                </p>
+              )}
             </div>
+
+            {/* Edit or Lock badge */}
+            {canEditTag(existingTag) ? (
+              <Button
+                size="sm"
+                variant="outline"
+                className="shrink-0 h-7 px-2 text-[11px] gap-1"
+                onClick={() => setEditTag(existingTag)}
+                title="Edit VibeTag"
+              >
+                <Pencil className="h-3 w-3" />
+                Edit
+              </Button>
+            ) : !existingTag.isPlatformDefault && !isEventClosed ? (
+              <Badge
+                variant="secondary"
+                className="shrink-0 gap-1 text-[10px] cursor-default"
+                title="VibeTags cannot be edited after guests have shared postcards with them."
+              >
+                <Lock className="h-3 w-3" />
+                {existingTag._count?.postcards ?? 0} shared
+              </Badge>
+            ) : null}
           </div>
         ) : (
           /* ── No tag yet for this timing ── */
@@ -278,6 +338,19 @@ const VibeTagStudioContent = ({ eventId, name, eventPlan }: VibeTagStudioContent
           </>
         )}
       </div>
+
+      {/* Edit VibeTag Modal */}
+      {editTag && (
+        <EditVibeTagModal
+          open={!!editTag}
+          onOpenChange={(v) => { if (!v) setEditTag(null); }}
+          vibeTag={editTag}
+          eventId={eventId}
+          occupiedTimings={occupiedTimings.filter(
+            (t) => t !== editTag.activityTiming
+          )}
+        />
+      )}
 
       {/* VibeTags Creator Dialog */}
       <Dialog open={open} onOpenChange={setOpen}>

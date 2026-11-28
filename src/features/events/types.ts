@@ -663,6 +663,31 @@ export interface PersonalizedInvite {
   status: "pending" | "sent" | "failed";
 }
 
+// ── VibeTag Types ────────────────────────────────────────────────────────────
+
+export type GameActivityTiming = "PRE_EVENT" | "DURING_EVENT";
+
+export interface VibeTag {
+  id: string;
+  name: string | null;
+  imageUrl: string;
+  activityTiming: GameActivityTiming;
+  isPlatformDefault: boolean;
+  orderIndex: number;
+  eventId: string | null;
+  createdById: string | null;
+  createdAt: string;
+  _count: {
+    postcards: number;
+  };
+}
+
+export interface UpdateVibeTagInput {
+  name?: string;
+  activityTiming?: GameActivityTiming;
+  imageFile?: File | null;
+}
+
 // ── Co-Organizer & Role Types ────────────────────────────────────────────────
 
 export type EventRole = "OWNER" | "SUPER_ADMIN" | "CO_ORGANIZER";
