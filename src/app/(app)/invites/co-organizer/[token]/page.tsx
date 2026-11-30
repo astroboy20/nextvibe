@@ -74,6 +74,17 @@ interface InviteResponse {
   data: InviteDetails;
 }
 
+interface AcceptPayload {
+  eventId: string;
+  eventName: string;
+  role: InviteRole;
+}
+
+interface AcceptResponse {
+  success: boolean;
+  data: AcceptPayload;
+}
+
 type Outcome =
   | { type: "accepted"; eventId: string; eventName: string }
   | { type: "declined" }
@@ -250,7 +261,7 @@ export default function CoOrganizerInvitePage({
       <StatusScreen
         icon={CheckCircle2}
         tone="success"
-        title={`Welcome to ${outcome.eventName.trim()}!`}
+        title={`Welcome to ${outcome.eventName?.trim() || "the event"}!`}
         description="You're now part of the event team. Taking you to the event..."
       >
         <Button
@@ -335,14 +346,20 @@ export default function CoOrganizerInvitePage({
   const handleAccept = async () => {
     setAcceptError("");
     try {
-      const result = await acceptInvite(token).unwrap();
-      setOutcome({
-        type: "accepted",
-        eventId: result.eventId,
-        eventName: result.eventName,
-      });
-      toast.success(`Welcome to ${result.eventName.trim()}!`);
-      setTimeout(() => router.push(`/events/${result.eventId}`), 1500);
+      const result = (await acceptInvite(token).unwrap()) as unknown as
+        | AcceptResponse
+        | AcceptPayload;
+
+      // Response is { success, data: { eventId, eventName, role } }.
+      // Fall back to the flat shape and to the invite's own event data.
+      const payload: Partial<AcceptPayload> =
+        "data" in result ? result.data : result;
+      const eventId = payload.eventId ?? invite.event.id;
+      const acceptedName = payload.eventName ?? invite.event.name;
+
+      setOutcome({ type: "accepted", eventId, eventName: acceptedName });
+      toast.success(`Welcome to ${acceptedName.trim()}!`);
+      setTimeout(() => router.push(`/events/${eventId}`), 1500);
     } catch (error: any) {
       if (error?.status === 403) {
         // Wrong account: show the mismatch banner, do NOT sign out
