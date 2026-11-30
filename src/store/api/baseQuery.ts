@@ -61,6 +61,7 @@ const PUBLIC_PATHS = [
   "/postcard",
   "/game",
   "/purchase",
+  "/invites/co-organizer",
 ];
 
 function isPublicPath(pathname: string): boolean {

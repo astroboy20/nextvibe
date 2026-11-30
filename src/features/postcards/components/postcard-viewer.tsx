@@ -587,6 +587,7 @@ export const PostcardViewer = memo(function PostcardViewer({
 
       toast.success("Link copied to clipboard");
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     activeIndex,
     getOrFetchFile,

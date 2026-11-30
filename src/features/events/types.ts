@@ -736,3 +736,30 @@ export interface PendingCoOrganizerInvite {
     username: string;
   };
 }
+
+/**
+ * Response from the public GET /v1/co-organizers/invites/:token endpoint.
+ * Never returns 401 — safe to call without being signed in.
+ * emailMatches: null = signed out, true = signed in with the invited email,
+ * false = signed in with a different email.
+ */
+export interface PublicCoOrganizerInvite {
+  role: CoOrganizerRole;
+  status: CoOrganizerStatus;
+  expiresAt: string;
+  expired: boolean;
+  eventClosed: boolean;
+  /** Masked invited address, e.g. "ja***@gmail.com" */
+  email: string;
+  event: {
+    id: string;
+    name: string;
+    startsAt: string;
+    flierUrl: string | null;
+  };
+  invitedBy: {
+    displayName: string | null;
+    username: string;
+  };
+  emailMatches: boolean | null;
+}

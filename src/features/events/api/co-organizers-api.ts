@@ -4,6 +4,7 @@ import {
   CoOrganizerRole,
   PendingCoOrganizerInvite,
   CoOrganizerStatus,
+  PublicCoOrganizerInvite,
 } from "@/features/events/types";
 
 /**
@@ -115,6 +116,18 @@ export const coOrganizersApi = baseApi.injectEndpoints({
     // ── Invitee Actions (User-Scoped) ──────────────────────────────────────
 
     /**
+     * GET /co-organizers/invites/:token  (PUBLIC — no sign-in needed)
+     * Looks up an invite by its token. Never returns 401.
+     * Pass the Authorization header if you have one; the response will then
+     * include emailMatches=true|false. Without a token emailMatches=null.
+     * Returns 404 if the invite was cancelled, declined, or the link is wrong.
+     */
+    getInviteByToken: builder.query<PublicCoOrganizerInvite, string>({
+      query: (token) => `/v1/co-organizers/invites/${token}`,
+      // No auth tag — this is intentionally public and must not trigger sign-out
+    }),
+
+    /**
      * GET /co-organizers/invites
      * Returns all pending invites for the signed-in user's email
      */
@@ -158,6 +171,7 @@ export const {
   useUpdateCoOrganizerRoleMutation,
   useRemoveCoOrganizerMutation,
   useLeaveEventMutation,
+  useGetInviteByTokenQuery,
   useGetMyPendingInvitesQuery,
   useAcceptInviteMutation,
   useDeclineInviteMutation,

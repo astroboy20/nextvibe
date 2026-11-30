@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useEffect, useState } from "react";
+import { use, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Card,
@@ -14,7 +14,6 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Calendar,
-  MapPin,
   Shield,
   User,
   Loader2,
@@ -22,13 +21,14 @@ import {
   CheckCircle2,
   XCircle,
   UserPlus,
+  UserX,
 } from "lucide-react";
 import Image from "next/image";
 import { toast } from "sonner";
 import {
+  useGetInviteByTokenQuery,
   useAcceptInviteMutation,
   useDeclineInviteMutation,
-  useGetMyPendingInvitesQuery,
 } from "@/features/events/api/co-organizers-api";
 import { useAppSelector } from "@/store/hooks";
 import { format } from "date-fns";
@@ -40,13 +40,14 @@ const roleConfig = {
     icon: Shield,
     color: "text-purple-600 bg-purple-50 border-purple-200",
     description:
-      "Full administrative privileges including billing, team management, and revenue analytics",
+      "Full organizer privileges: managing the event, team, tickets, games, VibeTags, reminders, publishing/status, and full analytics.",
   },
   CO_ORGANIZER: {
     label: "Co-Organizer",
     icon: User,
     color: "text-blue-600 bg-blue-50 border-blue-200",
-    description: "Day-to-day operations and non-revenue analytics access",
+    description:
+      "Edit the event, manage tickets, games, VibeTags and reminders, and view analytics. Payments, earnings and payouts stay with the owner.",
   },
 };
 
@@ -60,87 +61,26 @@ export default function CoOrganizerInvitePage({
   const user = useAppSelector((state) => state.user.user);
   const isAuthenticated = !!user;
 
-  const { data: invites, isLoading } = useGetMyPendingInvitesQuery(undefined, {
-    skip: !isAuthenticated,
-  });
+  // Public endpoint — load without requiring sign-in, never redirects on failure
+  const {
+    data: invite,
+    isLoading,
+    isError,
+  } = useGetInviteByTokenQuery(token);
+
   const [acceptInvite, { isLoading: isAccepting }] = useAcceptInviteMutation();
   const [declineInvite, { isLoading: isDeclining }] =
     useDeclineInviteMutation();
 
-  const [status, setStatus] = useState<
-    "loading" | "ready" | "accepted" | "declined" | "error"
-  >("loading");
-  const [errorMessage, setErrorMessage] = useState<string>("");
+  const [actionState, setActionState] = useState<
+    "idle" | "accepted" | "declined"
+  >("idle");
+  const [acceptError, setAcceptError] = useState<string>("");
 
-  const invite = invites?.find((inv) => inv.token === token);
+  const returnTo = encodeURIComponent(`/invites/co-organizer/${token}`);
 
-  useEffect(() => {
-    if (!isAuthenticated) {
-      // Preserve the invite URL for after login
-      const redirectUrl = `/invites/co-organizer/${token}`;
-      router.push(`/auth/login?from=${encodeURIComponent(redirectUrl)}`);
-      return;
-    }
-
-    if (!isLoading) {
-      if (!invite) {
-        setStatus("error");
-        setErrorMessage(
-          "This invite is no longer valid or has already been used"
-        );
-      } else {
-        setStatus("ready");
-      }
-    }
-  }, [isAuthenticated, isLoading, invite, token, router]);
-
-  const handleAccept = async () => {
-    try {
-      const result = await acceptInvite(token).unwrap();
-      setStatus("accepted");
-      toast.success(`Welcome to ${result.eventName}!`);
-      
-      // Redirect to event dashboard after a brief delay
-      setTimeout(() => {
-        router.push(`/dashboard/events/${result.eventId}`);
-      }, 1500);
-    } catch (error: any) {
-      const message = error?.data?.message;
-      
-      if (error?.status === 403) {
-        // Email mismatch
-        setStatus("error");
-        setErrorMessage(
-          `This invite was sent to a different email address. You're logged in as ${user?.email}. Please switch accounts or sign in with the correct email.`
-        );
-      } else if (error?.status === 400) {
-        // Expired or event ended
-        setStatus("error");
-        setErrorMessage(
-          message ||
-            "This invite has expired. Please contact the event owner for a new invitation."
-        );
-      } else {
-        toast.error(message || "Failed to accept invite");
-      }
-    }
-  };
-
-  const handleDecline = async () => {
-    try {
-      await declineInvite(token).unwrap();
-      setStatus("declined");
-      toast.success("Invite declined");
-      
-      setTimeout(() => {
-        router.push("/events");
-      }, 1500);
-    } catch (error: any) {
-      toast.error(error?.data?.message || "Failed to decline invite");
-    }
-  };
-
-  if (!isAuthenticated || isLoading || status === "loading") {
+  // ── Loading ──────────────────────────────────────────────────────────────
+  if (isLoading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center p-4">
         <Card className="w-full max-w-lg">
@@ -162,7 +102,8 @@ export default function CoOrganizerInvitePage({
     );
   }
 
-  if (status === "error") {
+  // ── 404 — invite not found, cancelled or declined ────────────────────────
+  if (isError || !invite) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center p-4">
         <Card className="w-full max-w-lg">
@@ -173,30 +114,24 @@ export default function CoOrganizerInvitePage({
               </div>
               <div>
                 <CardTitle>Invite Not Available</CardTitle>
-                <CardDescription>Unable to process this invitation</CardDescription>
+                <CardDescription>
+                  This invite is no longer available.
+                </CardDescription>
               </div>
             </div>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <Alert variant="destructive">
-              <AlertCircle className="h-4 w-4" />
-              <AlertTitle>Error</AlertTitle>
-              <AlertDescription>{errorMessage}</AlertDescription>
-            </Alert>
-            <Button
-              className="w-full"
-              variant="outline"
-              onClick={() => router.push("/events")}
-            >
-              Back to Events
-            </Button>
+          <CardContent>
+            <p className="text-sm text-muted-foreground">
+              It may have been cancelled, declined, or the link is incorrect.
+            </p>
           </CardContent>
         </Card>
       </div>
     );
   }
 
-  if (status === "accepted") {
+  // ── Already accepted ─────────────────────────────────────────────────────
+  if (invite.status === "ACCEPTED" || actionState === "accepted") {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center p-4">
         <Card className="w-full max-w-lg">
@@ -206,16 +141,43 @@ export default function CoOrganizerInvitePage({
                 <CheckCircle2 className="h-5 w-5 text-green-600" />
               </div>
               <div>
-                <CardTitle>Welcome Aboard!</CardTitle>
-                <CardDescription>
-                  You're now part of the team
-                </CardDescription>
+                <CardTitle>You&apos;re already a co-organizer</CardTitle>
+                <CardDescription>{invite.event.name}</CardDescription>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <Button
+              className="w-full"
+              onClick={() => router.push(`/events/${invite.event.id}`)}
+            >
+              Go to Event
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  // ── Expired ──────────────────────────────────────────────────────────────
+  if (invite.expired) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center p-4">
+        <Card className="w-full max-w-lg">
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <div className="h-10 w-10 rounded-full bg-amber-100 flex items-center justify-center">
+                <AlertCircle className="h-5 w-5 text-amber-600" />
+              </div>
+              <div>
+                <CardTitle>Invite Expired</CardTitle>
+                <CardDescription>{invite.event.name}</CardDescription>
               </div>
             </div>
           </CardHeader>
           <CardContent>
             <p className="text-sm text-muted-foreground">
-              Redirecting to event dashboard...
+              This invite has expired. Ask the organizer to resend it.
             </p>
           </CardContent>
         </Card>
@@ -223,7 +185,34 @@ export default function CoOrganizerInvitePage({
     );
   }
 
-  if (status === "declined") {
+  // ── Event closed ─────────────────────────────────────────────────────────
+  if (invite.eventClosed) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center p-4">
+        <Card className="w-full max-w-lg">
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <div className="h-10 w-10 rounded-full bg-muted flex items-center justify-center">
+                <XCircle className="h-5 w-5 text-muted-foreground" />
+              </div>
+              <div>
+                <CardTitle>Event Ended</CardTitle>
+                <CardDescription>{invite.event.name}</CardDescription>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm text-muted-foreground">
+              This event has ended or been cancelled.
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  // ── Declined ─────────────────────────────────────────────────────────────
+  if (actionState === "declined") {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center p-4">
         <Card className="w-full max-w-lg">
@@ -235,25 +224,62 @@ export default function CoOrganizerInvitePage({
               <div>
                 <CardTitle>Invite Declined</CardTitle>
                 <CardDescription>
-                  You've declined this invitation
+                  You&apos;ve declined this invitation.
                 </CardDescription>
               </div>
             </div>
           </CardHeader>
-          <CardContent>
-            <p className="text-sm text-muted-foreground">
-              Redirecting to events...
-            </p>
-          </CardContent>
         </Card>
       </div>
     );
   }
 
-  if (!invite) return null;
+  // ── Handlers ─────────────────────────────────────────────────────────────
+  const handleAccept = async () => {
+    setAcceptError("");
+    try {
+      const result = await acceptInvite(token).unwrap();
+      setActionState("accepted");
+      toast.success(`Welcome to ${result.eventName}!`);
+      setTimeout(() => {
+        router.push(`/events/${result.eventId}`);
+      }, 1200);
+    } catch (error: any) {
+      if (error?.status === 403) {
+        // Wrong account — show the mismatch banner, do NOT sign out
+        setAcceptError(
+          `This invite was sent to ${invite.email}. You're signed in as another account.`
+        );
+      } else if (error?.status === 400) {
+        setAcceptError(
+          error?.data?.error?.message ||
+            "This invite has expired or the event has ended."
+        );
+      } else if (error?.status === 409) {
+        // Already used — treat as accepted
+        setActionState("accepted");
+      } else {
+        toast.error(
+          error?.data?.error?.message || "Failed to accept invite. Try again."
+        );
+      }
+    }
+  };
+
+  const handleDecline = async () => {
+    try {
+      await declineInvite(token).unwrap();
+      setActionState("declined");
+    } catch (error: any) {
+      toast.error(
+        error?.data?.error?.message || "Failed to decline invite. Try again."
+      );
+    }
+  };
 
   const RoleIcon = roleConfig[invite.role].icon;
 
+  // ── Main invite card ──────────────────────────────────────────────────────
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
       <Card className="w-full max-w-lg">
@@ -265,14 +291,14 @@ export default function CoOrganizerInvitePage({
             <div>
               <CardTitle>Event Team Invitation</CardTitle>
               <CardDescription>
-                You've been invited to join as a team member
+                You&apos;ve been invited to join as a team member
               </CardDescription>
             </div>
           </div>
         </CardHeader>
 
         <CardContent className="space-y-6">
-          {/* Event Details */}
+          {/* Event flier */}
           <div className="relative h-48 w-full rounded-lg overflow-hidden bg-muted">
             {invite.event.flierUrl ? (
               <Image
@@ -288,6 +314,7 @@ export default function CoOrganizerInvitePage({
             )}
           </div>
 
+          {/* Event info */}
           <div className="space-y-3">
             <div>
               <h2 className="text-xl font-semibold">{invite.event.name}</h2>
@@ -309,7 +336,7 @@ export default function CoOrganizerInvitePage({
             </p>
           </div>
 
-          {/* Invited By */}
+          {/* Invited by */}
           <div className="flex items-center gap-2 p-3 rounded-lg bg-muted/50">
             <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center">
               <User className="h-4 w-4 text-primary" />
@@ -317,48 +344,117 @@ export default function CoOrganizerInvitePage({
             <div>
               <p className="text-xs text-muted-foreground">Invited by</p>
               <p className="text-sm font-medium">
-                {invite.invitedBy.displayName || `@${invite.invitedBy.username}`}
+                {invite.invitedBy.displayName ||
+                  `@${invite.invitedBy.username}`}
               </p>
             </div>
           </div>
 
-          {/* Actions */}
-          <div className="flex gap-3 pt-2">
-            <Button
-              variant="outline"
-              className="flex-1"
-              onClick={handleDecline}
-              disabled={isAccepting || isDeclining}
-            >
-              {isDeclining ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Declining...
-                </>
-              ) : (
-                "Decline"
-              )}
-            </Button>
-            <Button
-              className="flex-1"
-              onClick={handleAccept}
-              disabled={isAccepting || isDeclining}
-            >
-              {isAccepting ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Accepting...
-                </>
-              ) : (
-                "Accept Invitation"
-              )}
-            </Button>
-          </div>
+          {/* Accept error banner (wrong account / expired) */}
+          {acceptError && (
+            <Alert variant="destructive">
+              <AlertCircle className="h-4 w-4" />
+              <AlertTitle>Unable to accept</AlertTitle>
+              <AlertDescription>{acceptError}</AlertDescription>
+            </Alert>
+          )}
 
-          <p className="text-xs text-center text-muted-foreground">
-            This invitation expires{" "}
-            {format(new Date(invite.expiresAt), "PPP 'at' p")}
-          </p>
+          {/* emailMatches = null → signed out */}
+          {invite.emailMatches === null && (
+            <div className="space-y-3">
+              <p className="text-sm text-muted-foreground text-center">
+                Sign in as{" "}
+                <span className="font-medium text-foreground">
+                  {invite.email}
+                </span>{" "}
+                to accept this invitation.
+              </p>
+              <div className="flex gap-3">
+                <Button
+                  variant="outline"
+                  className="flex-1"
+                  onClick={() =>
+                    router.push(`/auth/register?returnTo=${returnTo}`)
+                  }
+                >
+                  Create account
+                </Button>
+                <Button
+                  className="flex-1"
+                  onClick={() =>
+                    router.push(`/auth/login?returnTo=${returnTo}`)
+                  }
+                >
+                  Sign in to accept
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {/* emailMatches = false → wrong account */}
+          {invite.emailMatches === false && (
+            <div className="space-y-3">
+              <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 border border-amber-200">
+                <UserX className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
+                <p className="text-sm text-amber-800">
+                  This invite was sent to{" "}
+                  <span className="font-medium">{invite.email}</span>. You're
+                  signed in as another account.
+                </p>
+              </div>
+              <Button
+                variant="outline"
+                className="w-full"
+                onClick={() =>
+                  router.push(`/auth/login?returnTo=${returnTo}`)
+                }
+              >
+                Switch account
+              </Button>
+            </div>
+          )}
+
+          {/* emailMatches = true → Accept / Decline */}
+          {invite.emailMatches === true && (
+            <>
+              <div className="flex gap-3 pt-2">
+                <Button
+                  variant="outline"
+                  className="flex-1"
+                  onClick={handleDecline}
+                  disabled={isAccepting || isDeclining}
+                >
+                  {isDeclining ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Declining...
+                    </>
+                  ) : (
+                    "Decline"
+                  )}
+                </Button>
+                <Button
+                  className="flex-1"
+                  onClick={handleAccept}
+                  disabled={isAccepting || isDeclining}
+                >
+                  {isAccepting ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Accepting...
+                    </>
+                  ) : (
+                    "Accept Invitation"
+                  )}
+                </Button>
+              </div>
+
+              <p className="text-xs text-center text-muted-foreground">
+                This invitation expires{" "}
+                {format(new Date(invite.expiresAt), "PPP 'at' p")}
+              </p>
+            </>
+          )}
         </CardContent>
       </Card>
     </div>
