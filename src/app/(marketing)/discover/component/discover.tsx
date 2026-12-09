@@ -1,11 +1,12 @@
 "use client";
 import { useState } from "react";
-import ViewToggle from "@/features/events/components/discovery/view-toggle";
+import ViewToggle, { type DiscoverView } from "@/features/events/components/discovery/view-toggle";
 import EventsView from "./events-view";
 import PostcardsView from "./postcards-view";
+import { DecembizzyView } from "@/features/events/components/discovery/decembizzy-view";
 
 export default function Discover() {
-  const [activeView, setActiveView] = useState<"events" | "postcards">("events");
+  const [activeView, setActiveView] = useState<DiscoverView>("events");
 
   return (
     <main className="container mx-auto px-4 pt-6 pb-12 sm:pb-16 w-full 2xl:max-w-7xl">
@@ -24,7 +25,9 @@ export default function Discover() {
         <ViewToggle activeView={activeView} onViewChange={setActiveView} />
       </div>
 
-      {activeView === "events" ? <EventsView /> : <PostcardsView />}
+      {activeView === "events" && <EventsView />}
+      {activeView === "postcards" && <PostcardsView />}
+      {activeView === "decembizzy" && <DecembizzyView />}
     </main>
   );
 }
