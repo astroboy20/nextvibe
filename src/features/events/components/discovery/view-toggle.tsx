@@ -1,8 +1,10 @@
 import { cn } from "@/lib/utils";
 
+export type DiscoverView = "events" | "postcards" | "decembizzy";
+
 interface ViewToggleProps {
-  activeView: "events" | "postcards";
-  onViewChange: (view: "events" | "postcards") => void;
+  activeView: DiscoverView;
+  onViewChange: (view: DiscoverView) => void;
 }
 
 const ViewToggle = ({ activeView, onViewChange }: ViewToggleProps) => {
@@ -29,6 +31,17 @@ const ViewToggle = ({ activeView, onViewChange }: ViewToggleProps) => {
         )}
       >
         Postcards
+      </button>
+      <button
+        onClick={() => onViewChange("decembizzy")}
+        className={cn(
+          "relative rounded-full px-5 py-2 text-sm font-semibold transition-all duration-300",
+          activeView === "decembizzy"
+            ? "bg-card text-foreground shadow-card"
+            : "text-muted-foreground hover:text-foreground"
+        )}
+      >
+        Decembizzy
       </button>
     </div>
   );

@@ -17,8 +17,9 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useGetEventsQuery } from "@/features/events/api/events-api";
 import { useGetUserQuery } from "@/features/auth/api/auth-api";
 import { useEventDiscovery } from "@/features/events/hooks/use-event-discovery";
-import ViewToggle from "@/features/events/components/discovery/view-toggle";
+import ViewToggle, { type DiscoverView } from "@/features/events/components/discovery/view-toggle";
 import { EventCard } from "@/features/events/components/discovery/event-card";
+import { DecembizzyView } from "@/features/events/components/discovery/decembizzy-view";
 import {
   Select,
   SelectContent,
@@ -337,7 +338,7 @@ function PostcardsView({ userInterests }: { userInterests: any[] }) {
 
 // ── Main (Events view) ────────────────────────────────────────────────────────
 const Discover = () => {
-  const [activeView, setActiveView] = useState<"events" | "postcards">("events");
+  const [activeView, setActiveView] = useState<DiscoverView>("events");
   const [activeTab, setActiveTab] = useState<"foryou" | "trending" | "nearby">("foryou");
   const [searchQuery, setSearchQuery] = useState("");
   const [locationFilter, setLocationFilter] = useState("");
@@ -566,6 +567,10 @@ const Discover = () => {
 
       {activeView === "postcards" && (
         <PostcardsView userInterests={userInterests} />
+      )}
+
+      {activeView === "decembizzy" && (
+        <DecembizzyView />
       )}
     </main>
   );

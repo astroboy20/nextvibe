@@ -386,6 +386,48 @@ export const eventsApi = baseApi.injectEndpoints({
       invalidatesTags: (_, __, { eventId }) => [{ type: "Event", id: eventId }],
     }),
 
+    /**
+     * GET /v1/discover/decembizzy?page=1&limit=20
+     * Returns published, public, Decembizzy-tagged events that haven't ended yet.
+     * No authentication required — works for signed-out visitors too.
+     */
+    getDecembizzyEvents: builder.query<
+      {
+        success: boolean;
+        data: {
+          data: Array<{
+            id: string;
+            name: string;
+            description: string;
+            flierUrl: string | null;
+            category: string;
+            mode: string;
+            locationName: string;
+            latitude: string;
+            longitude: string;
+            startsAt: string;
+            endsAt: string | null;
+            status: string;
+            isPublic: boolean;
+            organizer: {
+              id: string;
+              username: string;
+              displayName: string;
+              avatarUrl: string | null;
+            };
+            tags: Array<{ id: string; name: string; phase: string }>;
+            attendingCount: number;
+          }>;
+          meta: { total: number; page: number; limit: number; hasNext: boolean };
+        };
+      },
+      { page?: number; limit?: number }
+    >({
+      query: ({ page = 1, limit = 20 } = {}) =>
+        `/v1/discover/decembizzy?page=${page}&limit=${limit}`,
+      providesTags: ["Events"],
+    }),
+
     // ── Publish Preview ───────────────────────────────────────────────────────
     /**
      * GET /v1/organizer-payments/publish-preview/:eventId
@@ -465,4 +507,5 @@ export const {
   useRemoveEventTagsMutation,
   useRequestWithdrawalMutation,
   useGetWithdrawalsQuery,
+  useGetDecembizzyEventsQuery,
 } = eventsApi;
