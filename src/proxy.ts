@@ -45,6 +45,7 @@ const PUBLIC_ROUTES = [
   // Public marketing pages
   "/thanksgiving",
   "/discover",
+  "/docs"
 ];
 
 // Admin-only routes — protected by admin_accessToken
